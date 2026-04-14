@@ -292,3 +292,46 @@ def test_stats_shape() -> None:
     assert "available" in stats[0]
     # Secrets must not leak through stats.
     assert "***" not in stats[0]["proxy"] or "secret" not in stats[0]["proxy"]
+
+
+# ---- repr / credential-safety -----------------------------------------
+
+
+def test_proxy_state_repr_does_not_leak_password() -> None:
+    from proxy_rotator.pool import _ProxyState
+
+    state = _ProxyState(proxy=Proxy.parse("http://u:secret@1.2.3.4:8080"))
+    assert "secret" not in repr(state)
+
+
+# ---- dedup ------------------------------------------------------------
+
+
+def test_duplicate_proxies_deduped_with_warning() -> None:
+    import warnings
+
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        pool = ProxyPool(
+            [
+                "http://u:p1@1.1.1.1:8080",
+                "http://u:p2@1.1.1.1:8080",
+            ]
+        )
+    assert len(pool) == 1
+    assert any("duplicate" in str(wi.message) for wi in w)
+
+
+# ---- sticky with tags -------------------------------------------------
+
+
+def test_sticky_respects_tags() -> None:
+    tagged = [
+        Proxy.parse("http://1.1.1.1:8080", tags=frozenset({"us"})),
+        Proxy.parse("http://2.2.2.2:8080", tags=frozenset({"eu"})),
+        Proxy.parse("http://3.3.3.3:8080", tags=frozenset({"us", "premium"})),
+    ]
+    pool = ProxyPool(tagged)
+    picked = {pool.sticky(f"k{i}", tags={"us"}).host for i in range(20)}
+    assert picked.issubset({"1.1.1.1", "3.3.3.3"})
+    assert "2.2.2.2" not in picked

@@ -11,9 +11,6 @@ Design:
   either expires or is marked failed.
 - Health checks (optional, via the `health` extra) run httpx requests against
   a configurable URL, marking unreachable proxies as in-cooldown.
-
-No background tasks are started implicitly. The caller drives everything;
-this keeps the library easy to test and compose with other async code.
 """
 
 from __future__ import annotations
@@ -22,6 +19,7 @@ import itertools
 import random
 import threading
 import time
+import warnings
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
@@ -92,16 +90,26 @@ class ProxyPool:
     ) -> None:
         if not proxies:
             raise ValueError("proxy pool requires at least one proxy")
-        self._states: list[_ProxyState] = []
+        seen: set[Proxy] = set()
+        states: list[_ProxyState] = []
         for p in proxies:
             proxy = p if isinstance(p, Proxy) else Proxy.parse(p)
-            self._states.append(_ProxyState(proxy=proxy, required_tags=proxy.tags))
+            if proxy in seen:
+                warnings.warn(
+                    f"duplicate proxy endpoint {proxy} ignored (differs only in credentials?)",
+                    stacklevel=2,
+                )
+                continue
+            seen.add(proxy)
+            states.append(_ProxyState(proxy=proxy, required_tags=proxy.tags))
+        self._states = states
         self._strategy = Strategy(strategy)
         self._cooldown = cooldown_seconds
         self._max_cooldown = max_cooldown_seconds
         self._fail_threshold = max(1, int(fail_threshold))
         self._sticky_ttl = sticky_ttl_seconds
         self._rr_counter = itertools.count()
+        self._rng = random.Random()
         self._sticky: dict[str, _StickyEntry] = {}
         self._lock = threading.Lock()
         self._clock = _clock
@@ -216,29 +224,43 @@ class ProxyPool:
 
     # ---- sticky sessions -------------------------------------------------
 
-    def sticky(self, key: str) -> Proxy:
+    def sticky(
+        self,
+        key: str,
+        tags: frozenset[str] | set[str] | None = None,
+    ) -> Proxy:
         """Return (and refresh TTL on) a sticky proxy for ``key``.
 
         Subsequent calls with the same key return the same proxy until it
         expires or is marked failed enough times to cooldown. On expiry or
-        cooldown, a new proxy is bound.
+        cooldown, a new proxy is bound. If ``tags`` is given, candidates are
+        filtered the same way as ``acquire``.
         """
+        required = frozenset(tags or ())
         with self._lock:
             now = self._clock()
             entry = self._sticky.get(key)
             if entry is not None:
                 state = self._state_for(entry.proxy)
-                if state is not None and state.available(now) and entry.expires_at > now:
+                if (
+                    state is not None
+                    and state.available(now)
+                    and entry.expires_at > now
+                    and required.issubset(state.proxy.tags)
+                ):
                     entry.expires_at = now + self._sticky_ttl
                     state.uses += 1
                     return state.proxy
                 del self._sticky[key]
             # Pick a fresh proxy and bind.
-            candidates = [s for s in self._states if s.available(now)]
+            candidates = [
+                s
+                for s in self._states
+                if s.available(now) and required.issubset(s.proxy.tags)
+            ]
             if not candidates:
                 raise NoProxiesAvailable(
-                    f"no proxy available for sticky key {key!r} "
-                    f"(pool_size={len(self._states)})"
+                    f"no proxy available for sticky session (pool_size={len(self._states)})"
                 )
             state = self._pick(candidates)
             state.uses += 1
@@ -263,7 +285,7 @@ class ProxyPool:
 
     def _pick(self, candidates: list[_ProxyState]) -> _ProxyState:
         if self._strategy is Strategy.RANDOM:
-            return random.choice(candidates)
+            return self._rng.choice(candidates)
         if self._strategy is Strategy.LEAST_USED:
             return min(candidates, key=lambda s: s.uses)
         # ROUND_ROBIN over current candidates by pool order.

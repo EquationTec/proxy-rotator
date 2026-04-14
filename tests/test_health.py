@@ -90,3 +90,16 @@ def test_real_probe_surfaces_missing_httpx() -> None:
 
     body = inspect.getsource(health._probe_one)
     assert "pip install proxy-rotator[health]" in body
+
+
+def test_check_pool_probe_exception_treated_as_failure() -> None:
+    pool = ProxyPool(PROXIES[:2], cooldown_seconds=60.0, fail_threshold=1)
+
+    async def probe(p: Proxy, u: str, t: float) -> bool:
+        if p.host == "5.6.7.8":
+            raise RuntimeError("boom")
+        return True
+
+    results = asyncio.run(check_pool(pool, probe=probe))
+    assert results[pool.proxies[0]] is True
+    assert results[pool.proxies[1]] is False

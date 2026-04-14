@@ -1,10 +1,4 @@
-"""Adapter helpers for common HTTP/browser libraries.
-
-Each returns the kwargs shape expected by the target library; the caller
-passes them to its constructor or request call. Keeping the library
-entirely kwargs-based avoids an optional runtime dependency on
-``httpx`` / ``requests`` / ``playwright``.
-"""
+"""Each returns kwargs for the target library. No runtime deps on httpx/requests/playwright."""
 
 from __future__ import annotations
 

@@ -6,8 +6,7 @@ Async-first HTTP / SOCKS5 proxy pool. Health checks, exponential-backoff
 cooldown on failure, sticky sessions, tag filtering. Integration helpers
 for Playwright, httpx, and requests.
 
-No heavyweight runtime dependencies. The only optional dep is `httpx`,
-for the built-in health-check probe.
+No runtime deps. Optional `httpx` for health checks.
 
 ## Features
 
@@ -118,7 +117,7 @@ context = await browser.new_context(**playwright_proxy_kwargs(proxy))
 
 - **No background tasks.** Health checks are driven by the caller
   (`await check_pool(pool)`), so the pool is easy to compose with any
-  async scheduler and trivially unit-testable.
+  async scheduler and easy to unit-test.
 - **Injectable clock.** `ProxyPool(_clock=fake_clock)` makes
   cooldown-behavior tests deterministic.
 - **Equality ignores credentials.** Rotating a proxy password does not
@@ -167,6 +166,4 @@ MIT. See [LICENSE](LICENSE).
 
 ## Use
 
-Authorized scraping, testing your own infrastructure, research, and
-anywhere a rotating proxy pool is appropriate. ToS and local law are
-your problem.
+Authorized scraping, infra testing, research. ToS and local law are your problem.

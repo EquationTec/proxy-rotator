@@ -34,7 +34,7 @@ async def _probe_one(
             timeout=timeout, **httpx_proxy_kwargs(proxy)
         ) as client:
             r = await client.get(url)
-            return 200 <= r.status_code < 500
+            return r.status_code < 500 and r.status_code != 407
     except Exception:
         return False
 
@@ -63,7 +63,10 @@ async def check_pool(
 
     async def bound(p: Proxy) -> tuple[Proxy, bool]:
         async with sem:
-            ok = await probe_fn(p, url, timeout)
+            try:
+                ok = await probe_fn(p, url, timeout)
+            except Exception:
+                ok = False
             pool.release(p, success=ok)
             return p, ok
 

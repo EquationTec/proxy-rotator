@@ -12,9 +12,8 @@ VALID_SCHEMES = frozenset({"http", "https", "socks4", "socks5", "socks5h"})
 class Proxy:
     """A single proxy endpoint.
 
-    Fields are normalized: ``scheme`` is always lowercase, ``port`` is int,
-    credentials are URL-decoded (so pool-level comparison works even when
-    one caller URL-encodes and another doesn't).
+    Fields normalized: scheme lowercased, port int, credentials URL-decoded
+    so encoded/decoded forms compare equal.
     """
 
     scheme: str
@@ -35,6 +34,10 @@ class Proxy:
             raise ValueError("proxy host is required")
         if not 0 < self.port < 65536:
             raise ValueError(f"invalid proxy port {self.port}")
+        for field_name, val in (("username", self.username), ("password", self.password)):
+            if val is not None and any(c in val for c in "\r\n\0\t"):
+                raise ValueError(f"control character in proxy {field_name}")
+        self.tags = frozenset(self.tags)
 
     @classmethod
     def parse(cls, url: str, tags: frozenset[str] | None = None) -> Proxy:
@@ -62,7 +65,8 @@ class Proxy:
                 auth = f"{user}:{pwd}@"
             else:
                 auth = f"{user}@"
-        return f"{self.scheme}://{auth}{self.host}:{self.port}"
+        host_part = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{self.scheme}://{auth}{host_part}:{self.port}"
 
     @property
     def safe_url(self) -> str:
@@ -70,10 +74,14 @@ class Proxy:
         auth = ""
         if self.username is not None:
             auth = f"{self.username}:***@" if self.password is not None else f"{self.username}@"
-        return f"{self.scheme}://{auth}{self.host}:{self.port}"
+        host_part = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{self.scheme}://{auth}{host_part}:{self.port}"
 
     def __str__(self) -> str:
         return self.safe_url
+
+    def __repr__(self) -> str:
+        return f"Proxy({self.safe_url!r})"
 
     def __hash__(self) -> int:
         # Credentials excluded from hash on purpose: rotating a proxy password

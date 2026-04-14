@@ -75,3 +75,32 @@ def test_parse_bad_url_raises() -> None:
         Proxy.parse("not a url")
     with pytest.raises(ValueError):
         Proxy.parse("http://1.2.3.4")  # no port
+
+
+def test_repr_does_not_leak_password() -> None:
+    p = Proxy.parse("http://u:secret_pw@1.2.3.4:8080")
+    assert "secret_pw" not in repr(p)
+
+
+def test_repr_is_useful_for_debugging() -> None:
+    p = Proxy.parse("http://u:secret_pw@1.2.3.4:8080")
+    r = repr(p)
+    assert "http" in r
+    assert "1.2.3.4" in r
+    assert "8080" in r
+    assert "u" in r
+    assert "***" in r
+
+
+def test_rejects_control_chars_in_creds() -> None:
+    with pytest.raises(ValueError):
+        Proxy.parse("http://bad%0d%0ainj:pw@1.2.3.4:8080")
+    with pytest.raises(ValueError):
+        Proxy.parse("http://u:pw%0a@1.2.3.4:8080")
+
+
+def test_ipv6_host_roundtrip() -> None:
+    p = Proxy.parse("http://[::1]:8080")
+    assert p.host == "::1"
+    assert p.url == "http://[::1]:8080"
+    assert "[::1]" in p.safe_url
