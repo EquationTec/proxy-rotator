@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "proxy-rotator"
+version = "0.1.0"
+description = "Async-first HTTP/SOCKS5 proxy pool with health checks, cooldown, sticky sessions. Playwright / httpx / requests integrations."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "proxy-rotator contributors" }]
+keywords = ["proxy", "rotation", "scraping", "playwright", "httpx", "pool", "health-check"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: Proxy Servers",
+]
+dependencies = []
+
+[project.optional-dependencies]
+health = ["httpx>=0.25"]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "httpx>=0.25",
+    "ruff>=0.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/EquationTec/proxy-rotator"
+Issues = "https://github.com/EquationTec/proxy-rotator/issues"
+
+[tool.setuptools.packages.find]
+include = ["proxy_rotator*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
